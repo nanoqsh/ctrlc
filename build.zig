@@ -28,12 +28,19 @@ pub fn build(b: *std.Build) void {
             }),
         });
 
+        const build_step = b.step(
+            b.fmt("build-{s}", .{name}),
+            b.fmt("Build {s} example", .{name}),
+        );
+
+        build_step.dependOn(&exe.step);
+
         const run = b.addRunArtifact(exe);
-        const step = b.step(
+        const run_step = b.step(
             b.fmt("run-{s}", .{name}),
             b.fmt("Run {s} example", .{name}),
         );
 
-        step.dependOn(&run.step);
+        run_step.dependOn(&run.step);
     }
 }
