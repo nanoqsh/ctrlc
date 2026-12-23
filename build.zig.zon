@@ -6,6 +6,7 @@
         "build.zig",
         "build.zig.zon",
         "ctrlc.zig",
+        "sigaction.zig",
     },
     .fingerprint = 0xb66b653c1512606f,
 }
