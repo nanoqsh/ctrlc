@@ -40,13 +40,15 @@ pub const Signal = struct {
 
         const file: Io.File = .{
             .handle = fds[0],
-            .flags = .{ .nonblocking = true },
+            .flags = .{ .nonblocking = false },
         };
 
         return .{ .file = file };
     }
 
     pub fn deinit(self: Self, io: Io) void {
+        // TODO: unset handler
+
         const fd = read: {
             while (write_mu.tryLock()) {}
             defer write_mu.unlock();
@@ -67,7 +69,7 @@ pub const Signal = struct {
             read += self.file.readStreaming(io, &.{buffer}) catch |e| switch (e) {
                 error.Canceled => return Error.Canceled,
                 error.EndOfStream => {
-                    if (read == size) break;
+                    // Pipe was prematurely closed
                     return Error.Internal;
                 },
                 else => return Error.Internal,

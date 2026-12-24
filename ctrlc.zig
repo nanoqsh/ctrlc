@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const Io = std.Io;
 
 pub const Internal = error{Internal};
@@ -6,7 +7,10 @@ pub const Error = Io.Cancelable || Internal;
 
 pub const Signal = struct {
     const Self = @This();
-    const Impl = @import("sigaction.zig").Signal;
+    const Impl = switch (builtin.os.tag) {
+        .windows => @import("windows.zig").Signal,
+        else => @import("sigaction.zig").Signal,
+    };
 
     impl: Impl,
 
