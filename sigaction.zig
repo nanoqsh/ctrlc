@@ -1,7 +1,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const posix = std.posix;
-const sys = if (builtin.target.os.tag == .linux) std.os.linux else std.c;
+const system = if (builtin.target.os.tag == .linux) std.os.linux else std.posix.system;
 const Io = std.Io;
 
 const ctrlc = @import("ctrlc.zig");
@@ -53,7 +53,7 @@ pub const Signal = struct {
             break :read write;
         };
 
-        _ = sys.close(fd);
+        _ = system.close(fd);
         self.file.close(io);
     }
 
@@ -89,7 +89,7 @@ fn handler(sig: posix.SIG) callconv(.c) void {
 
     var written: usize = 0;
     while (written < size) {
-        const n = sys.write(Signal.write, &bytes, size);
+        const n = system.write(Signal.write, &bytes, size);
         if (n < 0) return;
         written += @intCast(n);
     }
@@ -97,17 +97,17 @@ fn handler(sig: posix.SIG) callconv(.c) void {
 
 fn pipe() Internal![2]posix.fd_t {
     var fds: [2]posix.fd_t = undefined;
-    const code = sys.pipe(&fds);
+    const code = system.pipe(&fds);
     if (code != 0) return Internal.Internal;
 
     errdefer {
-        _ = sys.close(fds[0]);
-        _ = sys.close(fds[1]);
+        _ = system.close(fds[0]);
+        _ = system.close(fds[1]);
     }
 
     for (&fds) |fd| {
-        const flags: c_int = sys.FD_CLOEXEC;
-        if (sys.fcntl(fd, sys.F.SETFD, flags) == -1) return Internal.Internal;
+        const flags: c_int = system.FD_CLOEXEC;
+        if (system.fcntl(fd, system.F.SETFD, flags) == -1) return Internal.Internal;
     }
 
     return fds;

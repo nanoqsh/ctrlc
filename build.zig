@@ -28,6 +28,8 @@ pub fn build(b: *std.Build) void {
             }),
         });
 
+        b.installArtifact(exe);
+
         const build_step = b.step(
             b.fmt("build-{s}", .{name}),
             b.fmt("Build {s} example", .{name}),
