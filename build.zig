@@ -12,6 +12,7 @@ pub fn build(b: *std.Build) void {
 
     const examples = .{
         "hello",
+        "concurrency",
     };
 
     inline for (examples) |name| {
@@ -28,21 +29,12 @@ pub fn build(b: *std.Build) void {
             }),
         });
 
-        b.installArtifact(exe);
-
-        const build_step = b.step(
-            b.fmt("build-{s}", .{name}),
-            b.fmt("Build {s} example", .{name}),
+        const make = b.addInstallArtifact(exe, .{});
+        const make_step = b.step(
+            b.fmt("make-{s}", .{name}),
+            b.fmt("Make {s} example", .{name}),
         );
 
-        build_step.dependOn(&exe.step);
-
-        const run = b.addRunArtifact(exe);
-        const run_step = b.step(
-            b.fmt("run-{s}", .{name}),
-            b.fmt("Run {s} example", .{name}),
-        );
-
-        run_step.dependOn(&run.step);
+        make_step.dependOn(&make.step);
     }
 }
