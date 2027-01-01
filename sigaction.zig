@@ -1,6 +1,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const posix = std.posix;
+const atomic = std.atomic;
 const system = if (builtin.target.os.tag == .linux) std.os.linux else std.posix.system;
 const Io = std.Io;
 
@@ -11,25 +12,22 @@ const Internal = ctrlc.Internal;
 pub const Signal = struct {
     const Self = @This();
 
-    var write_mu: std.atomic.Mutex = .locked;
-    var write: posix.fd_t = undefined;
+    var write: atomic.Value(i32) = .init(-1);
 
-    file: std.Io.File,
+    const track_signals: [2]posix.SIG = .{ .INT, .TERM };
+
+    file: Io.File,
     prev_actions: [track_signals.len]posix.Sigaction,
-
-    const track_signals: [2]posix.SIG = .{
-        .INT,
-        .TERM,
-    };
 
     pub fn init() Internal!Self {
         const fds = try pipe();
 
-        {
-            while (write_mu.tryLock()) {}
-            defer write_mu.unlock();
-            write = fds[1];
+        errdefer {
+            inline for (fds) |fd| _ = system.close(fd);
         }
+
+        // return error if an other signal was initialized
+        if (write.cmpxchgStrong(-1, fds[1], .release, .monotonic)) |_| return Internal.Internal;
 
         const action: posix.Sigaction = .{
             .handler = .{ .handler = handler },
@@ -54,12 +52,7 @@ pub const Signal = struct {
     pub fn deinit(self: Self, io: Io) void {
         inline for (track_signals, &self.prev_actions) |sig, *prev| posix.sigaction(sig, prev, null);
 
-        const fd = read: {
-            while (write_mu.tryLock()) {}
-            defer write_mu.unlock();
-            break :read write;
-        };
-
+        const fd = write.load(.acquire);
         _ = system.close(fd);
         self.file.close(io);
     }
@@ -94,9 +87,11 @@ fn handler(sig: posix.SIG) callconv(.c) void {
     var bytes: [size]u8 = undefined;
     std.mem.writeInt(u32, &bytes, @backingInt(sig), .little);
 
+    const fd = Signal.write.load(.acquire);
+
     var written: usize = 0;
     while (written < size) {
-        const n = system.write(Signal.write, &bytes, size);
+        const n = system.write(fd, &bytes, size);
         if (n < 0) return;
         written += @intCast(n);
     }
@@ -108,8 +103,7 @@ fn pipe() Internal![2]posix.fd_t {
     if (code != 0) return Internal.Internal;
 
     errdefer {
-        _ = system.close(fds[0]);
-        _ = system.close(fds[1]);
+        inline for (fds) |fd| _ = system.close(fd);
     }
 
     for (&fds) |fd| {
