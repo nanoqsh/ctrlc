@@ -26,7 +26,7 @@ pub const Signal = struct {
             inline for (fds) |fd| _ = system.close(fd);
         }
 
-        // return error if an other signal was initialized
+        // Return error if an other signal was initialized
         if (write.cmpxchgStrong(-1, fds[1], .release, .monotonic)) |_| return Internal.Internal;
 
         const action: posix.Sigaction = .{
@@ -52,7 +52,7 @@ pub const Signal = struct {
     pub fn deinit(self: Self, io: Io) void {
         inline for (track_signals, &self.prev_actions) |sig, *prev| posix.sigaction(sig, prev, null);
 
-        const fd = write.load(.acquire);
+        const fd = write.swap(-1, .acquire);
         _ = system.close(fd);
         self.file.close(io);
     }

@@ -1,4 +1,5 @@
 const std = @import("std");
+const atomic = std.atomic;
 const windows = std.os.windows;
 const Io = std.Io;
 
@@ -9,10 +10,9 @@ const Internal = ctrlc.Internal;
 pub const Signal = struct {
     const Self = @This();
 
-    var write_mu: std.atomic.Mutex = .locked;
-    var write: windows.HANDLE = undefined;
+    var write: atomic.Value(?windows.HANDLE) = .init(null);
 
-    file: std.Io.File,
+    file: Io.File,
 
     pub fn init() Internal!Self {
         var read_handle: windows.HANDLE = undefined;
@@ -25,11 +25,8 @@ pub const Signal = struct {
             _ = CloseHandle(write_handle);
         }
 
-        {
-            while (write_mu.tryLock()) {}
-            defer write_mu.unlock();
-            write = write_handle;
-        }
+        // Return error if an other signal was initialized
+        if (write.cmpxchgStrong(null, write_handle, .release, .monotonic)) |_| return Internal.Internal;
 
         if (SetConsoleCtrlHandler(&handler, windows.BOOL.TRUE) == windows.BOOL.FALSE) return Internal.Internal;
 
@@ -44,12 +41,7 @@ pub const Signal = struct {
     pub fn deinit(self: Self, io: Io) void {
         _ = SetConsoleCtrlHandler(&handler, windows.BOOL.FALSE);
 
-        const fh = read: {
-            while (write_mu.tryLock()) {}
-            defer write_mu.unlock();
-            break :read write;
-        };
-
+        const fh = write.swap(null, .acquire) orelse unreachable;
         _ = CloseHandle(fh);
         self.file.close(io);
     }
@@ -103,8 +95,10 @@ fn handler(event: windows.DWORD) callconv(.winapi) windows.BOOL {
     const buffer: [1]u8 = .{1};
     var written: windows.DWORD = 0;
 
+    const fh = Signal.write.load(.acquire) orelse unreachable;
+
     _ = WriteFile(
-        Signal.write,
+        fh,
         &buffer,
         buffer.len,
         &written,
