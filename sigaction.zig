@@ -15,6 +15,7 @@ pub const Signal = struct {
     var write: posix.fd_t = undefined;
 
     file: std.Io.File,
+    prev_actions: [track_signals.len]posix.Sigaction,
 
     const track_signals: [2]posix.SIG = .{
         .INT,
@@ -36,18 +37,22 @@ pub const Signal = struct {
             .flags = 0,
         };
 
-        inline for (track_signals) |sig| posix.sigaction(sig, &action, null);
+        var prev_actions: [track_signals.len]posix.Sigaction = undefined;
+        inline for (track_signals, &prev_actions) |sig, *prev| posix.sigaction(sig, &action, prev);
 
         const file: Io.File = .{
             .handle = fds[0],
             .flags = .{ .nonblocking = false },
         };
 
-        return .{ .file = file };
+        return .{
+            .file = file,
+            .prev_actions = prev_actions,
+        };
     }
 
     pub fn deinit(self: Self, io: Io) void {
-        // TODO: unset handler
+        inline for (track_signals, &self.prev_actions) |sig, *prev| posix.sigaction(sig, prev, null);
 
         const fd = read: {
             while (write_mu.tryLock()) {}
